@@ -165,3 +165,37 @@ def test_expired_token(account, monkeypatch):
     monkeypatch.setattr(auth,'TTL',-1)
     token = client.post('/api/auth/login',json=payload).json()['access_token']
     assert client.get('/api/auth/me',headers={'Authorization':'Bearer '+token}).status_code == 401
+
+
+def test_analytics_month(populated):
+    data = populated.get('/api/analytics?month=2026-11').json()
+    assert data['income_cents'] == 10000
+    assert data['expense_cents'] == 2500
+    assert data['net_cents'] == 7500
+    assert data['savings_rate'] == 75
+    assert data['spending'] == [{'category':'Food','amount_cents':2500}]
+    assert len(data['trend']) == 6
+    assert data['trend'][-1]['balance_cents'] == 7500
+
+
+def test_analytics_empty_month(populated):
+    data = populated.get('/api/analytics?month=2026-10').json()
+    assert data['savings_rate'] is None
+    assert data['spending'] == []
+    assert data['trend'][-1]['balance_cents'] == 0
+
+
+def test_analytics_opening_balance(populated):
+    data = populated.get('/api/analytics?month=2027-06').json()
+    assert data['income_cents'] == 0
+    assert all(row['balance_cents'] == 7500 for row in data['trend'])
+
+
+def test_analytics_requires_login(api):
+    client, _ = api
+    assert client.get('/api/analytics?month=2026-11').status_code == 401
+
+
+@pytest.mark.parametrize('month', ['2026-13', 'bad', '0000-01', '9999-12'])
+def test_analytics_invalid_month(populated, month):
+    assert populated.get('/api/analytics', params={'month':month}).status_code == 422

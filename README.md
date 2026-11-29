@@ -43,3 +43,11 @@ Local demonstration only. JWTs expire after one hour and the signing key is rand
 
 ## Browser interface
 Open http://127.0.0.1:8000/ and create an account with a fictional email and password of at least 12 characters. Sign in, add an income or expense, edit or delete it, and verify the totals update. The transaction list is paginated. Sign out when finished. Refreshing the page clears the in-memory token; use Sign out to revoke the server session before leaving.
+
+## Financial analytics
+
+The overview includes a month selector, monthly income and expenses, net savings,
+savings rate, six-month cash flow, category spending, and cumulative month-end
+balances. The authenticated `GET /api/analytics?month=2026-11` endpoint returns
+account-specific aggregates in integer cents. Savings rate is unavailable when
+monthly income is zero. Charts use native SVG and CSS without external services.

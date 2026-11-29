@@ -88,3 +88,42 @@ def delete_transaction(transaction_id: TransactionId, db: DB, uid: CurrentUser):
     db.delete(row)
     save_changes(db)
     return Response(status_code=204)
+
+@router.get('/analytics', tags=['Summary'])
+def analytics(db: DB, uid: CurrentUser,
+              month: Annotated[str, Query(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')]):
+    """Return monthly totals, six-month trends and category spending in cents."""
+    from datetime import date
+    year, number = map(int, month.split('-'))
+    if not 2 <= year <= 9998:
+        raise HTTPException(422, 'Year must be between 0002 and 9998')
+    def shift(delta):
+        y, m = divmod(year * 12 + number - 1 + delta, 12)
+        return date(y, m + 1, 1)
+    start, end = shift(-5), shift(1)
+    month_key = func.strftime('%Y-%m', Transaction.transaction_date)
+    rows = db.execute(select(month_key, Transaction.kind, func.sum(Transaction.amount_cents))
+        .where(Transaction.user_id == uid, Transaction.transaction_date >= start,
+               Transaction.transaction_date < end).group_by(month_key, Transaction.kind)).all()
+    totals = {(m, k): amount for m, k, amount in rows}
+    opening = db.scalar(select(func.coalesce(func.sum(case(
+        (Transaction.kind == 'income', Transaction.amount_cents), else_=-Transaction.amount_cents)), 0))
+        .where(Transaction.user_id == uid, Transaction.transaction_date < start))
+    trend = []
+    balance = opening
+    for delta in range(-5, 1):
+        key = shift(delta).isoformat()[:7]
+        income = totals.get((key, 'income'), 0)
+        expense = totals.get((key, 'expense'), 0)
+        balance += income - expense
+        trend.append(dict(month=key, income_cents=income, expense_cents=expense, balance_cents=balance))
+    spending = db.execute(select(Category.name, func.sum(Transaction.amount_cents).label('total'))
+        .join(Category, Category.id == Transaction.category_id)
+        .where(Transaction.user_id == uid, Category.user_id == uid, Transaction.kind == 'expense',
+               Transaction.transaction_date >= shift(0), Transaction.transaction_date < end)
+        .group_by(Category.id, Category.name).order_by(func.sum(Transaction.amount_cents).desc(), Category.name)).all()
+    current = trend[-1]
+    income, expense = current['income_cents'], current['expense_cents']
+    return dict(month=month, income_cents=income, expense_cents=expense, net_cents=income-expense,
+                savings_rate=round(100*(income-expense)/income, 2) if income else None,
+                trend=trend, spending=[dict(category=name, amount_cents=amount) for name, amount in spending])
