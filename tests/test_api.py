@@ -254,3 +254,18 @@ def test_budget_requires_auth(api):
     client, _ = api
     assert client.get('/api/budgets?month=2026-11').status_code == 401
     assert client.get('/api/transaction-count').status_code == 401
+
+
+def test_tampered_token_is_rejected(populated):
+    token = populated.headers['Authorization'].split()[1]
+    header, payload, signature = token.split('.')
+    changed = ('A' if signature[0] != 'A' else 'B') + signature[1:]
+    populated.headers['Authorization'] = f'Bearer {header}.{payload}.{changed}'
+    assert populated.get('/api/summary').status_code == 401
+
+
+def test_financial_responses_are_not_cached(populated):
+    for path in ('/api/summary', '/api/transactions', '/api/budgets?month=2026-11'):
+        response = populated.get(path)
+        assert response.status_code == 200
+        assert response.headers['Cache-Control'] == 'no-store'

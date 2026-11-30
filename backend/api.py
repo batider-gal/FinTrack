@@ -1,13 +1,15 @@
 from datetime import date
 from typing import Annotated
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, HTTPException, Path, Query, Response
 from sqlalchemy import select, func, case
-from sqlalchemy.orm import Session
-from .database import SessionLocal
-from .models import User, Category, Transaction, Budget
-from .schemas import CategoryRead, TransactionRead, SummaryRead, Kind
+from sqlalchemy.exc import IntegrityError
+from .models import Budget, Category, Transaction
+from .schemas import (
+    BudgetWrite, CategoryRead, Kind, SummaryRead,
+    TransactionCreate, TransactionRead, TransactionUpdate,
+)
 
-from .auth import DB, CurrentUser, get_db, DEMO_EMAIL
+from .auth import DB, CurrentUser, get_db
 router = APIRouter(prefix='/api')
 
 @router.get('/categories', response_model=list[CategoryRead], tags=['Categories'])
@@ -59,10 +61,6 @@ def summary(db: DB, uid: CurrentUser):
         func.count(Transaction.id),
     ).where(Transaction.user_id == uid)).one()
     return SummaryRead(income_cents=income, expense_cents=expense, balance_cents=income-expense, transaction_count=count)
-
-from fastapi import HTTPException, Response, Path
-from sqlalchemy.exc import IntegrityError
-from .schemas import TransactionCreate, TransactionUpdate
 
 TransactionId = Annotated[int, Path(gt=0, le=2**63-1)]
 
@@ -119,7 +117,6 @@ def delete_transaction(transaction_id: TransactionId, db: DB, uid: CurrentUser):
 def analytics(db: DB, uid: CurrentUser,
               month: Annotated[str, Query(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')]):
     """Return monthly totals, six-month trends and category spending in cents."""
-    from datetime import date
     year, number = map(int, month.split('-'))
     if not 2 <= year <= 9998:
         raise HTTPException(422, 'Year must be between 0002 and 9998')
@@ -154,8 +151,6 @@ def analytics(db: DB, uid: CurrentUser,
                 savings_rate=round(100*(income-expense)/income, 2) if income else None,
                 trend=trend, spending=[dict(category=name, amount_cents=amount) for name, amount in spending])
 
-
-from .schemas import BudgetWrite
 
 Month = Annotated[str, Query(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')]
 

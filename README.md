@@ -6,6 +6,8 @@ A personal finance management web application in development, built with Python,
 - User registration, Argon2 password hashing, JWT bearer authentication and revocable sessions.
 - Account-specific categories, transaction CRUD and financial summaries.
 - Integer-cent monetary amounts and input validation.
+- Monthly financial analytics, category budgets, spending warnings and transaction filters.
+- API responses use no-store caching and basic browser security headers.
 - Interactive dashboard, browser registration and login, transaction management, interactive API documentation and automated tests.
 
 ## Setup (Windows PowerShell)
@@ -15,7 +17,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload
 ```
-Open http://127.0.0.1:8000/docs for API documentation. Startup creates the new auth_sessions table without deleting existing data. The original demo account remains disabled; new accounts have six default categories and no transactions.
+Open http://127.0.0.1:8000/ for the dashboard or http://127.0.0.1:8000/docs for API documentation. Startup creates the new auth_sessions table without deleting existing data. The original demo account remains disabled; new accounts have six default categories and no transactions.
 
 ## Authentication
 In Swagger, execute POST /api/auth/register and then POST /api/auth/login with the same JSON body, for example:
@@ -39,7 +41,7 @@ python -m pytest
 ```
 
 ## Development limitations
-Local demonstration only. JWTs expire after one hour and the signing key is randomly generated at process startup; restarting or reloading requires a new login. No multi-worker support, rate limiting, verified email, password reset or production HTTPS configuration yet. Do not expose this version publicly or use actual financial information. The browser stores its access token in memory only; refreshing the page requires login again. Monthly charts and budgets are not yet implemented.
+Local demonstration only. JWTs expire after one hour and the signing key is randomly generated at process startup; restarting or reloading requires a new login. No multi-worker support, rate limiting, verified email, password reset or production HTTPS configuration yet. Do not expose this version publicly or use actual financial information. The browser stores its access token in memory only; refreshing the page requires login again. Public deployment still requires security and hosting configuration.
 
 ## Browser interface
 Open http://127.0.0.1:8000/ and create an account with a fictional email and password of at least 12 characters. Sign in, add an income or expense, edit or delete it, and verify the totals update. The transaction list is paginated. Sign out when finished. Refreshing the page clears the in-memory token; use Sign out to revoke the server session before leaving.

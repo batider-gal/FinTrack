@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect
@@ -14,6 +14,18 @@ async def lifespan(app):
     yield
 
 app = FastAPI(title='FinTrack', version='0.5.0', lifespan=lifespan)
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Prevent caching of API data and basic browser embedding attacks."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 app.include_router(router)
 app.include_router(auth_router)
 frontend = Path(__file__).resolve().parent.parent / 'frontend'

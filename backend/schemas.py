@@ -1,6 +1,6 @@
 from datetime import date
-from typing import Literal
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Kind = Literal['income', 'expense']
 
@@ -25,8 +25,6 @@ class SummaryRead(BaseModel):
     balance_cents: int
     transaction_count: int
 
-from pydantic import Field, model_validator
-from typing import Annotated
 
 Cents = Annotated[int, Field(strict=True, gt=0, le=1_000_000_000_000)]
 CategoryId = Annotated[int, Field(strict=True, gt=0, le=2**63-1)]
