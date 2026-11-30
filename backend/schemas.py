@@ -53,3 +53,10 @@ class TransactionUpdate(BaseModel):
         if not self.model_fields_set or any(getattr(self, f) is None for f in self.model_fields_set):
             raise ValueError('Provide at least one field; null values are not supported')
         return self
+
+
+class BudgetWrite(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    category_id: CategoryId
+    month: Annotated[str, Field(pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])$')]
+    limit_cents: Cents

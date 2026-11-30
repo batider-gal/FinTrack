@@ -4,14 +4,24 @@ let token = '', mode = 'login', categories = [], offset = 0, editing = null, gen
 const size = 20;
 const money = cents => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 function message(id, value=''){ $(id).textContent=value; }
-function authScreen(reason='') { generation++; token=''; categories=[]; offset=0; editing=null; busy=false; if($('editor').open) $('editor').close(); $('app').hidden=true; $('auth').hidden=false; $('rows').replaceChildren(); clearAnalytics(); $('account').textContent=''; $('password').value=''; ['balance','income','expense'].forEach(id=>$(id).textContent='—'); message('notice'); message('editor-error'); message('auth-error',reason); }
+function authScreen(reason='') { generation++; token=''; categories=[]; offset=0; editing=null; busy=false; if($('editor').open) $('editor').close(); $('app').hidden=true; $('auth').hidden=false; $('rows').replaceChildren(); clearAnalytics(); clearBudgets(); resetFilters(); $('account').textContent=''; $('password').value=''; ['balance','income','expense'].forEach(id=>$(id).textContent='—'); message('notice'); message('editor-error'); message('auth-error',reason); }
 async function api(path, options={}) { const current=token; const headers={Accept:'application/json'}; if(options.body) headers['Content-Type']='application/json'; if(current) headers.Authorization=`Bearer ${current}`; const response=await fetch('/api'+path,{...options,headers,cache:'no-store'}); if(!response.ok){const data=await response.json().catch(()=>({})); if(response.status===401 && current && current===token) authScreen('Session expired. Please sign in again.'); const detail=typeof data.detail==='string'?data.detail:Array.isArray(data.detail)?data.detail.map(x=>x.msg).join('; '):`Request failed (${response.status})`; throw Error(detail); } return response.status===204?null:response.json(); }
 $('toggle-auth').onclick=()=>{mode=mode==='login'?'register':'login'; $('auth-title').textContent=mode==='login'?'Welcome back':'Create your account'; $('auth-sub').textContent=mode==='login'?'Sign in to your FinTrack account.':'Start tracking your finances.'; $('auth-submit').textContent=mode==='login'?'Sign in':'Create account'; $('toggle-auth').textContent=mode==='login'?'Create an account':'Already registered? Sign in'; $('password').autocomplete=mode==='login'?'current-password':'new-password'; message('auth-error');};
 $('auth-form').onsubmit=async e=>{e.preventDefault(); $('auth-submit').disabled=true; $('toggle-auth').disabled=true; message('auth-error'); try{const body=JSON.stringify({email:$('email').value.trim(),password:$('password').value}); if(mode==='register') await api('/auth/register',{method:'POST',body}); const login=await api('/auth/login',{method:'POST',body}); token=login.access_token; $('password').value=''; const me=await api('/auth/me'); $('account').textContent=me.email; $('auth').hidden=true; $('app').hidden=false; offset=0; await load();}catch(err){authScreen(err.message);}finally{$('auth-submit').disabled=false;$('toggle-auth').disabled=false;}};
-async function load(){const g=++generation; const [summary,cats,rows]=await Promise.all([api('/summary'),api('/categories'),api(`/transactions?limit=${size}&offset=${offset}`)]); if(g!==generation||!token)return; categories=cats; loadAnalytics(); if(!rows.length&&offset>0){offset=Math.max(0,offset-size);return load();} $('balance').textContent=money(summary.balance_cents);$('income').textContent=money(summary.income_cents);$('expense').textContent=money(summary.expense_cents);$('count').textContent=`${summary.transaction_count} total transactions`; $('page').textContent=summary.transaction_count?`${offset+1}–${offset+rows.length} of ${summary.transaction_count}`:'0 transactions'; $('prev').disabled=offset===0;$('next').disabled=offset+rows.length>=summary.transaction_count; $('empty').hidden=rows.length>0; $('rows').replaceChildren(); for(const row of rows){const tr=document.createElement('tr'); const cat=cats.find(c=>c.id===row.category_id); for(const [i,value] of [row.description||'Untitled',cat?.name||'Unknown',row.transaction_date,(row.kind==='income'?'+':'−')+money(row.amount_cents)].entries()){const td=document.createElement('td');td.textContent=value;if(i===3)td.className=row.kind==='income'?'positive':'negative';tr.append(td);}const actions=document.createElement('td');for(const [label,handler] of [['Edit',()=>openEditor(row)],['Delete',()=>remove(row)]]){const btn=document.createElement('button');btn.className='secondary';btn.textContent=label;btn.onclick=handler;actions.append(btn);}tr.append(actions);$('rows').append(tr);}}
+async function load(){const g=++generation; const query=filterQuery(); const [summary,cats,rows,total]=await Promise.all([api('/summary'),api('/categories'),api(`/transactions?limit=${size}&offset=${offset}&${query}`),api(`/transaction-count?${query}`)]); if(g!==generation||!token)return; categories=cats; populateFilters(); loadAnalytics(); if(view==='budgets')loadBudgets(); if(!rows.length&&offset>0){offset=Math.max(0,offset-size);return load();} $('balance').textContent=money(summary.balance_cents);$('income').textContent=money(summary.income_cents);$('expense').textContent=money(summary.expense_cents);$('count').textContent=`${total.count} total transactions`; $('page').textContent=total.count?`${offset+1}–${offset+rows.length} of ${total.count}`:'0 transactions'; $('prev').disabled=offset===0;$('next').disabled=offset+rows.length>=total.count; $('empty').hidden=rows.length>0; $('rows').replaceChildren(); for(const row of rows){const tr=document.createElement('tr'); const cat=cats.find(c=>c.id===row.category_id); for(const [i,value] of [row.description||'Untitled',cat?.name||'Unknown',row.transaction_date,(row.kind==='income'?'+':'−')+money(row.amount_cents)].entries()){const td=document.createElement('td');td.textContent=value;if(i===3)td.className=row.kind==='income'?'positive':'negative';tr.append(td);}const actions=document.createElement('td');for(const [label,handler] of [['Edit',()=>openEditor(row)],['Delete',()=>remove(row)]]){const btn=document.createElement('button');btn.className='secondary';btn.textContent=label;btn.onclick=handler;actions.append(btn);}tr.append(actions);$('rows').append(tr);}}
 async function refresh(){try{message('notice');await load();}catch(err){if(token)message('notice',err.message);}}
 $('refresh').onclick=refresh;$('prev').onclick=()=>{offset=Math.max(0,offset-size);refresh();};$('next').onclick=()=>{offset+=size;refresh();};
-for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>{for(const b of document.querySelectorAll('[data-view]'))b.classList.toggle('active',b===button);const dashboard=button.dataset.view==='dashboard';$('overview').hidden=!dashboard;$('analytics').hidden=!dashboard;$('page-title').textContent=dashboard?'Overview':'Transactions';$('list-title').textContent=dashboard?'Recent transactions':'All transactions';};
+for(const button of document.querySelectorAll('[data-view]')) button.onclick=()=>{
+    view=button.dataset.view;
+    for(const b of document.querySelectorAll('[data-view]')) b.classList.toggle('active',b===button);
+    const dashboard=view==='dashboard';
+    $('overview').hidden=!dashboard; $('analytics').hidden=!dashboard;
+    $('budgets').hidden=view!=='budgets'; $('transaction-panel').hidden=view==='budgets';
+    $('filters').hidden=view!=='transactions'; $('new').hidden=view==='budgets';
+    $('page-title').textContent=dashboard?'Overview':view==='budgets'?'Budgets':'Transactions';
+    $('list-title').textContent=dashboard?'Recent transactions':'All transactions';
+    offset=0; refresh();
+};
 function setCategories(selected){$('category').replaceChildren();for(const c of categories.filter(c=>c.kind===$('kind').value)){const opt=document.createElement('option');opt.value=c.id;opt.textContent=c.name;$('category').append(opt);}if(selected!=null)$('category').value=String(selected);}
 $('kind').onchange=()=>setCategories();function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function openEditor(row=null){if(busy)return;editing=row?.id??null;$('editor-title').textContent=row?'Edit transaction':'Add transaction';$('kind').value=row?.kind||'expense';setCategories(row?.category_id);$('amount').value=row?(row.amount_cents/100).toFixed(2):'';$('date').value=row?.transaction_date||localDate();$('description').value=row?.description||'';message('editor-error');$('editor').showModal();}
@@ -113,3 +123,57 @@ async function loadAnalytics() {
     }
 }
 reportMonth.addEventListener('change', loadAnalytics);
+
+
+let view = 'dashboard', appliedFilters = {}, budgetRequest = 0;
+$('budget-month').value = localDate().slice(0,7);
+function filterQuery(){return new URLSearchParams(view==='transactions'?appliedFilters:{}).toString();}
+function resetFilters(){ $('filters').reset(); appliedFilters={}; }
+function populateFilters(){
+    for(const [id, items, placeholder] of [['filter-category',categories,'All categories'],['budget-category',categories.filter(c=>c.kind==='expense'),null]]){
+        const select=$(id), old=select.value;
+        select.replaceChildren();
+        if(placeholder)select.append(new Option(placeholder,''));
+        for(const c of items)select.append(new Option(c.name,c.id));
+        if([...select.options].some(o=>o.value===old))select.value=old;
+    }
+}
+$('filters').onsubmit=e=>{
+    e.preventDefault(); appliedFilters={};
+    for(const key of ['search','kind','category','start','end']){
+        const value=$('filter-'+key).value.trim();
+        if(value)appliedFilters[key==='category'?'category_id':key]=value;
+    }
+    offset=0; refresh();
+};
+$('filter-reset').onclick=()=>{resetFilters();offset=0;refresh();};
+function clearBudgets(){budgetRequest++;$('budget-rows').replaceChildren();message('budget-error');$('budget-limit').value='';$('budget-category').replaceChildren();$('filter-category').replaceChildren(new Option('All categories',''));}
+async function loadBudgets(){
+    const request=++budgetRequest, month=$('budget-month').value;
+    $('budget-rows').replaceChildren(); message('budget-error');
+    if(!token||!month)return;
+    try{
+        const rows=await api('/budgets?month='+encodeURIComponent(month));
+        if(request!==budgetRequest||!token)return;
+        if(!rows.length){message('budget-rows','No budgets for this month. Set a category limit above.');return;}
+        for(const row of rows){
+            const card=document.createElement('article');card.className='budget-item';
+            const heading=document.createElement('h3');heading.textContent=row.category;
+            const text=document.createElement('p');text.textContent=`${money(row.spent_cents)} spent of ${money(row.limit_cents)} · ${row.remaining_cents<0?money(-row.remaining_cents)+' over budget':money(row.remaining_cents)+' remaining'}`;
+            const bar=document.createElement('progress');bar.max=row.limit_cents;bar.value=Math.min(row.spent_cents,row.limit_cents);bar.setAttribute('aria-label',row.category+' budget usage');
+            if(row.remaining_cents<0){card.classList.add('over-budget');text.className='negative';}
+            const edit=document.createElement('button');edit.className='secondary';edit.textContent='Edit';edit.onclick=()=>{$('budget-category').value=String(row.category_id);$('budget-limit').value=(row.limit_cents/100).toFixed(2);$('budget-limit').focus();};
+            const remove=document.createElement('button');remove.className='secondary';remove.textContent='Delete';remove.onclick=async()=>{if(!confirm('Delete this budget? Transactions will not be affected.'))return;try{await api('/budgets/'+row.id,{method:'DELETE'});await loadBudgets();}catch(err){if(token)message('budget-error',err.message);}};
+            card.append(heading,text,bar,edit,remove);$('budget-rows').append(card);
+        }
+    }catch(err){if(token&&request===budgetRequest)message('budget-error',err.message);}
+}
+$('budget-month').onchange=loadBudgets;
+$('budget-form').onsubmit=async e=>{
+    e.preventDefault(); const raw=$('budget-limit').value.trim();
+    if(!/^\d+(\.\d{1,2})?$/.test(raw)){message('budget-error','Enter a positive amount with up to two decimal places.');return;}
+    const [whole,frac='']=raw.split('.');const cents=Number(whole)*100+Number(frac.padEnd(2,'0'));
+    if(!Number.isSafeInteger(cents)||cents<1||cents>1e12){message('budget-error','Amount is outside the allowed range.');return;}
+    const button=e.submitter; if(button)button.disabled=true;
+    try{await api('/budgets',{method:'PUT',body:JSON.stringify({month:$('budget-month').value,category_id:Number($('budget-category').value),limit_cents:cents})});$('budget-limit').value='';await loadBudgets();}catch(err){if(token)message('budget-error',err.message);}finally{if(button)button.disabled=false;}
+};

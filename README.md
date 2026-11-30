@@ -51,3 +51,9 @@ savings rate, six-month cash flow, category spending, and cumulative month-end
 balances. The authenticated `GET /api/analytics?month=2026-11` endpoint returns
 account-specific aggregates in integer cents. Savings rate is unavailable when
 monthly income is zero. Charts use native SVG and CSS without external services.
+
+## Budgets and transaction filtering
+
+Open Budgets in the sidebar, select a month and expense category, and save a positive USD limit. Saving the same category and month updates its existing limit. Spending is calculated from that month's transactions; deleting a budget does not delete transactions. The Transactions view supports description search, type, category, and inclusive date-range filters with pagination. All queries are account-specific.
+
+Protected API additions: GET /api/budgets?month=YYYY-MM, PUT /api/budgets (category_id, month, limit_cents), DELETE /api/budgets/{budget_id}, GET /api/transaction-count. GET /api/transactions and the count endpoint support search, kind, category_id, start, and end filters.

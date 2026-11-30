@@ -199,3 +199,58 @@ def test_analytics_requires_login(api):
 @pytest.mark.parametrize('month', ['2026-13', 'bad', '0000-01', '9999-12'])
 def test_analytics_invalid_month(populated, month):
     assert populated.get('/api/analytics', params={'month':month}).status_code == 422
+
+
+def test_budget_lifecycle(populated):
+    client = populated
+    category = client.get('/api/categories?kind=expense').json()[0]['id']
+    payload = dict(category_id=category, month='2026-11', limit_cents=2000)
+    result = client.put('/api/budgets', json=payload)
+    assert result.status_code == 200
+    bid = result.json()['id']
+    rows = client.get('/api/budgets?month=2026-11').json()
+    assert rows[0]['spent_cents'] == 2500
+    assert rows[0]['remaining_cents'] == -500
+    assert client.get('/api/budgets?month=2026-10').json() == []
+    payload['limit_cents'] = 4000
+    assert client.put('/api/budgets', json=payload).json()['id'] == bid
+    assert client.get('/api/budgets?month=2026-11').json()[0]['remaining_cents'] == 1500
+    assert client.delete(f'/api/budgets/{bid}').status_code == 204
+    assert client.get('/api/budgets?month=2026-11').json() == []
+    assert client.get('/api/summary').json()['expense_cents'] == 2500
+
+
+def test_budget_isolation(populated):
+    client = populated
+    category = client.get('/api/categories?kind=expense').json()[0]['id']
+    bid = client.put('/api/budgets', json=dict(category_id=category, month='2026-11', limit_cents=1000)).json()['id']
+    login = client.post('/api/auth/login', json={'email':'other@example.com','password':'test-password-123'})
+    client.headers['Authorization'] = 'Bearer ' + login.json()['access_token']
+    assert client.get('/api/budgets?month=2026-11').json() == []
+    assert client.delete(f'/api/budgets/{bid}').status_code == 404
+    assert client.put('/api/budgets', json=dict(category_id=category, month='2026-11', limit_cents=1000)).status_code == 422
+
+
+@pytest.mark.parametrize('changes', [{'limit_cents':0},{'month':'2026-13'},{'month':'0000-01'},{'category_id':999}])
+def test_invalid_budget(populated, changes):
+    payload = dict(category_id=populated.get('/api/categories?kind=expense').json()[0]['id'], month='2026-11', limit_cents=1000)
+    payload.update(changes)
+    assert populated.put('/api/budgets', json=payload).status_code == 422
+
+
+def test_transaction_filters(populated):
+    client = populated
+    payload = expense_payload(client)
+    assert client.post('/api/transactions', json=payload).status_code == 201
+    query = f"kind=expense&category_id={payload['category_id']}&start=2026-11-26&end=2026-11-26&search=COFFEE"
+    assert len(client.get('/api/transactions?'+query).json()) == 1
+    assert client.get('/api/transaction-count?'+query).json() == {'count':1}
+    assert client.get('/api/transactions?search=%25').json() == []
+    assert client.get('/api/transactions?start=2026-12-01&end=2026-11-01').status_code == 422
+    assert client.get('/api/transaction-count?kind=expense').json() == {'count':2}
+
+
+def test_budget_requires_auth(api):
+    client, _ = api
+    assert client.get('/api/budgets?month=2026-11').status_code == 401
+    assert client.get('/api/transaction-count').status_code == 401
