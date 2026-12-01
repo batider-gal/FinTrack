@@ -1,5 +1,6 @@
 """Local authentication: Argon2 passwords and revocable signed JWT sessions."""
 import hashlib
+import os
 import secrets
 from datetime import datetime, timezone
 from typing import Annotated
@@ -17,8 +18,13 @@ from .models import User, Category, AuthSession
 
 DEMO_EMAIL = 'demo@fintrack.invalid'
 router = APIRouter(prefix='/api/auth', tags=['Authentication'])
-# Local-only key: restarting the server invalidates existing tokens.
-KEY = secrets.token_bytes(32)
+# Hosted deployments must supply a stable, strong signing key.
+configured_key = os.environ.get('FINTRACK_SECRET_KEY')
+if os.environ.get('FINTRACK_HOSTED') == '1' and not configured_key:
+    raise RuntimeError('FINTRACK_SECRET_KEY is required for hosted mode')
+if configured_key and len(configured_key.encode()) < 32:
+    raise RuntimeError('FINTRACK_SECRET_KEY must be at least 32 bytes')
+KEY = configured_key.encode() if configured_key else secrets.token_bytes(32)
 TTL = 3600
 hasher = PasswordHasher()
 bearer = HTTPBearer(auto_error=False)

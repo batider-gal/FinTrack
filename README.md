@@ -1,6 +1,6 @@
 # FinTrack
 
-A personal finance management web application in development, built with Python, FastAPI, SQLAlchemy, SQLite, HTML, CSS and JavaScript.
+A personal finance management portfolio web application, built with Python, FastAPI, SQLAlchemy, SQLite, HTML, CSS and JavaScript.
 
 ## Features
 - User registration, Argon2 password hashing, JWT bearer authentication and revocable sessions.
@@ -41,7 +41,7 @@ python -m pytest
 ```
 
 ## Development limitations
-Local demonstration only. JWTs expire after one hour and the signing key is randomly generated at process startup; restarting or reloading requires a new login. No multi-worker support, rate limiting, verified email, password reset or production HTTPS configuration yet. Do not expose this version publicly or use actual financial information. The browser stores its access token in memory only; refreshing the page requires login again. Public deployment still requires security and hosting configuration.
+Portfolio demonstration only; do not use real financial information or reused passwords. JWTs expire after one hour. Local mode uses a random startup key unless FINTRACK_SECRET_KEY is configured. Hosted mode requires a strong signing key and enables a process-wide authentication throttle. No distributed rate limiting, email verification, password reset, or production security audit. The browser stores its access token in memory only; refreshing requires login again. Use a single worker and HTTPS on the hosting platform.
 
 ## Browser interface
 Open http://127.0.0.1:8000/ and create an account with a fictional email and password of at least 12 characters. Sign in, add an income or expense, edit or delete it, and verify the totals update. The transaction list is paginated. Sign out when finished. Refreshing the page clears the in-memory token; use Sign out to revoke the server session before leaving.
@@ -59,3 +59,9 @@ monthly income is zero. Charts use native SVG and CSS without external services.
 Open Budgets in the sidebar, select a month and expense category, and save a positive USD limit. Saving the same category and month updates its existing limit. Spending is calculated from that month's transactions; deleting a budget does not delete transactions. The Transactions view supports description search, type, category, and inclusive date-range filters with pagination. All queries are account-specific.
 
 Protected API additions: GET /api/budgets?month=YYYY-MM, PUT /api/budgets (category_id, month, limit_cents), DELETE /api/budgets/{budget_id}, GET /api/transaction-count. GET /api/transactions and the count endpoint support search, kind, category_id, start, and end filters.
+
+## Hosted portfolio demo (Render)
+
+Create a Python web service from the GitHub main branch. Build: `pip install -r requirements.txt`. Start: `python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1`. Health check: `/api/health`. Set `FINTRACK_HOSTED=1` and a randomly generated `FINTRACK_SECRET_KEY` of at least 32 bytes in the hosting dashboard, never in Git. Free hosting has ephemeral SQLite storage; accounts and records may disappear on restart or redeploy. For persistent storage, attach a paid disk at `/opt/render/project/src/storage` and set `FINTRACK_DB_PATH=/opt/render/project/src/storage/fintrack.db`. Never upload your local database. Use fictional data only.
+
+Architecture: browser (HTML/CSS/JavaScript) → FastAPI REST endpoints → SQLAlchemy → SQLite.

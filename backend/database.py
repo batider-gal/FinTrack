@@ -1,8 +1,10 @@
+import os
 from pathlib import Path
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-DATABASE_PATH = Path(__file__).resolve().parent.parent / 'fintrack.db'
+DATABASE_PATH = Path(os.environ.get('FINTRACK_DB_PATH', str(Path(__file__).resolve().parent.parent / 'fintrack.db'))).resolve()
+DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 class Base(DeclarativeBase):
     pass
